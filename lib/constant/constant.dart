@@ -66,7 +66,7 @@ class Constant {
   /// Phone OTP via 2factor.in (Cloud Functions `sendOtp` / `verifyOtp`).
   /// false = original Firebase SMS flow (rollback switch). Set to true only AFTER the
   /// functions are deployed and tested, see docs/next_steps.md.
-  static const bool useTwoFactorOtp = false;
+  static const bool useTwoFactorOtp = true;
 
   /// 2factor.in only delivers to Indian numbers; other country codes keep the Firebase flow.
   static const String twoFactorCountryCode = '+91';
