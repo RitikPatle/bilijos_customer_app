@@ -17,10 +17,12 @@ migrate_working_dir/
 *.ipr
 *.iws
 .idea/
-.vscode/
+# .vscode/ holds shared launch configs/tasks; uncomment to ignore
+# .vscode/
 
 # Flutter/Dart/Pub
 **/doc/api/
+**/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -55,6 +57,9 @@ key.properties
 # firebase_options.dart
 
 # Android
+/android/app/debug
+/android/app/profile
+/android/app/release
 **/android/**/gradle-wrapper.jar
 **/android/.gradle
 **/android/captures/

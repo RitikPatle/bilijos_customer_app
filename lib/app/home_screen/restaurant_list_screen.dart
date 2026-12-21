@@ -1,0 +1,429 @@
+import 'package:customer/app/restaurant_details_screen/restaurant_details_screen.dart';
+import 'package:customer/constant/constant.dart';
+import 'package:customer/controllers/restaurant_list_controller.dart';
+import 'package:customer/models/favourite_model.dart';
+import 'package:customer/models/coupon_model.dart';
+import 'package:customer/models/vendor_model.dart';
+import 'package:customer/themes/app_them_data.dart';
+import 'package:customer/themes/responsive.dart';
+import 'package:customer/utils/dark_theme_provider.dart';
+import 'package:customer/utils/fire_store_utils.dart';
+import 'package:customer/widget/restaurant_image_view.dart';
+import 'package:flutter/material.dart';
+import 'package:customer/widget/translated_text.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:get/get.dart';
+import 'package:provider/provider.dart';
+
+class RestaurantListScreen extends StatelessWidget {
+  const RestaurantListScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final themeChange = Provider.of<DarkThemeProvider>(context);
+    final isRTL = Directionality.of(context) == TextDirection.rtl;
+    return GetX(
+        init: RestaurantListController(),
+        builder: (controller) {
+          return Scaffold(
+            appBar: AppBar(
+              backgroundColor: themeChange.getThem() ? AppThemeData.surfaceDark : AppThemeData.surface,
+              centerTitle: false,
+              titleSpacing: 0,
+              title: TranslatedText(
+                controller.title.value,
+                textAlign: TextAlign.start,
+                style: TextStyle(
+                  fontFamily: AppThemeData.medium,
+                  fontSize: 16,
+                  color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
+                ),
+              ),
+            ),
+            body: controller.isLoading.value
+                ? Constant.loader()
+                : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: controller.vendorSearchList.length,
+                itemBuilder: (context, index) {
+                  VendorModel vendorModel = controller.vendorSearchList[index];
+                  bool isOpen = Constant.statusCheckOpenORClose(vendorModel: vendorModel);
+                  return InkWell(
+                    onTap: () {
+                      Get.to(const RestaurantDetailsScreen(), arguments: {"vendorModel": vendorModel})?.then((v) {
+                        controller.getFavouriteRestaurant();
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: themeChange.getThem() ? AppThemeData.grey800 : AppThemeData.grey50,
+                          borderRadius: BorderRadius.circular(AppThemeData.radiusLg),
+                          boxShadow: themeChange.getThem() ? null : AppThemeData.cardShadow,
+                          border: Border.all(color: themeChange.getThem() ? AppThemeData.grey800 : AppThemeData.grey100),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+                                  child: Stack(
+                                    children: [
+                                      ColorFiltered(
+                                        colorFilter: isOpen
+                                            ? const ColorFilter.mode(
+                                          Colors.transparent,
+                                          BlendMode.multiply,
+                                        )
+                                            : const ColorFilter.matrix(<double>[
+                                          0.2126,
+                                          0.7152,
+                                          0.0722,
+                                          0,
+                                          0,
+                                          0.2126,
+                                          0.7152,
+                                          0.0722,
+                                          0,
+                                          0,
+                                          0.2126,
+                                          0.7152,
+                                          0.0722,
+                                          0,
+                                          0,
+                                          0,
+                                          0,
+                                          0,
+                                          1,
+                                          0,
+                                        ]),
+                                        child: RestaurantImageView(
+                                          vendorModel: vendorModel,
+                                        ),
+                                      ),
+                                      Container(
+                                        height: Responsive.height(20, context),
+                                        width: Responsive.width(100, context),
+                                        decoration: BoxDecoration(
+                                          color: (isOpen) ? null : Colors.black38,
+                                          gradient: null,
+                                        ),
+                                        child: (isOpen)
+                                            ? SizedBox()
+                                            : Center(
+                                          child: Image.asset(
+                                            "assets/images/closed.PNG",
+                                            height: Responsive.height(16, context),
+                                            fit: BoxFit.fill,
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        right: 10,
+                                        top: 10,
+                                        child: InkWell(
+                                          onTap: () async {
+                                            if (controller.favouriteList.where((p0) => p0.restaurantId == vendorModel.id).isNotEmpty) {
+                                              FavouriteModel favouriteModel = FavouriteModel(restaurantId: vendorModel.id, userId: FireStoreUtils.getCurrentUid());
+                                              controller.favouriteList.removeWhere((item) => item.restaurantId == vendorModel.id);
+                                              await FireStoreUtils.removeFavouriteRestaurant(favouriteModel);
+                                            } else {
+                                              FavouriteModel favouriteModel = FavouriteModel(restaurantId: vendorModel.id, userId: FireStoreUtils.getCurrentUid());
+                                              controller.favouriteList.add(favouriteModel);
+                                              await FireStoreUtils.setFavouriteRestaurant(favouriteModel);
+                                            }
+                                          },
+                                          child: Obx(
+                                                () => controller.favouriteList.where((p0) => p0.restaurantId == vendorModel.id).isNotEmpty
+                                                ? SvgPicture.asset(
+                                              "assets/icons/ic_like_fill.svg",
+                                            )
+                                                : SvgPicture.asset(
+                                              "assets/icons/ic_like.svg",
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Transform.translate(
+                                  offset: Offset(Responsive.width(isRTL == true ? 3 : -3, context), Responsive.height(17.5, context)),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Visibility(
+                                        visible: (vendorModel.isSelfDelivery == true && Constant.isSelfDeliveryFeature == true),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                              decoration: BoxDecoration(
+                                                color: AppThemeData.lightGreen,
+                                                borderRadius: BorderRadius.circular(120), // Optional
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  SvgPicture.asset(
+                                                    "assets/icons/ic_free_delivery.svg",
+                                                  ),
+                                                  const SizedBox(
+                                                    width: 5,
+                                                  ),
+                                                  TranslatedText(
+                                                    "Free Delivery",
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      color: AppThemeData.darkGreen,
+                                                      fontFamily: AppThemeData.semiBold,
+                                                      fontWeight: FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(
+                                              width: 6,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        decoration: BoxDecoration(
+                                          color: AppThemeData.lightGreen,
+                                          borderRadius: BorderRadius.circular(120),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            SvgPicture.asset(
+                                              "assets/icons/ic_star.svg",
+                                              width: 14,
+                                              colorFilter: const ColorFilter.mode(AppThemeData.darkGreen, BlendMode.srcIn),
+                                            ),
+                                            const SizedBox(
+                                              width: 5,
+                                            ),
+                                            Text(
+                                              "${Constant.calculateReview(reviewCount: vendorModel.reviewsCount!.toStringAsFixed(0), reviewSum: vendorModel.reviewsSum.toString())} (${vendorModel.reviewsCount!.toStringAsFixed(0)})",
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                color: AppThemeData.darkGreen,
+                                                fontFamily: AppThemeData.bold,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(
+                                        width: 6,
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        decoration: ShapeDecoration(
+                                          color: themeChange.getThem() ? AppThemeData.secondary600 : AppThemeData.secondary50,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(120)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            SvgPicture.asset(
+                                              "assets/icons/ic_map_distance.svg",
+                                              colorFilter: const ColorFilter.mode(AppThemeData.secondary300, BlendMode.srcIn),
+                                            ),
+                                            const SizedBox(
+                                              width: 5,
+                                            ),
+                                            TranslatedText(
+                                              "${Constant.getDistance(
+                                                lat1: vendorModel.latitude.toString(),
+                                                lng1: vendorModel.longitude.toString(),
+                                                lat2: Constant.selectedLocation.location!.latitude.toString(),
+                                                lng2: Constant.selectedLocation.location!.longitude.toString(),
+                                              )} ${Constant.distanceType}",
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: themeChange.getThem() ? AppThemeData.secondary300 : AppThemeData.secondary300,
+                                                fontFamily: AppThemeData.semiBold,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              ],
+                            ),
+                            const SizedBox(
+                              height: 15,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TranslatedText(
+                                    vendorModel.title.toString(),
+                                    textAlign: TextAlign.start,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      overflow: TextOverflow.ellipsis,
+                                      fontFamily: AppThemeData.semiBold,
+                                      color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
+                                    ),
+                                  ),
+                                  TranslatedText(
+                                    vendorModel.location.toString(),
+                                    textAlign: TextAlign.start,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      overflow: TextOverflow.ellipsis,
+                                      fontFamily: AppThemeData.medium,
+                                      fontWeight: FontWeight.w500,
+                                      color: themeChange.getThem() ? AppThemeData.grey400 : AppThemeData.grey400,
+                                    ),
+                                  ),
+                                  (isOpen == false)
+                                      ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      TranslatedText(
+                                        Constant.getNextOpeningTime(vendorModel, DateTime.now()),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: AppThemeData.danger300, fontFamily: AppThemeData.medium),
+                                      )
+                                    ],
+                                  )
+                                      : SizedBox(),
+                                  _RestaurantCouponBadge(vendorId: vendorModel.id),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(
+                              height: 10,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        });
+  }
+}
+
+
+class _RestaurantCouponBadge extends StatefulWidget {
+  final String? vendorId;
+
+  const _RestaurantCouponBadge({required this.vendorId});
+
+  @override
+  State<_RestaurantCouponBadge> createState() => _RestaurantCouponBadgeState();
+}
+
+class _RestaurantCouponBadgeState extends State<_RestaurantCouponBadge> {
+  late Future<List<CouponModel>> _couponFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _couponFuture = _loadCoupons();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RestaurantCouponBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.vendorId != widget.vendorId) {
+      _couponFuture = _loadCoupons();
+    }
+  }
+
+  Future<List<CouponModel>> _loadCoupons() async {
+    final vendorId = widget.vendorId;
+    if (vendorId == null || vendorId.isEmpty) return <CouponModel>[];
+
+    // Use the same restaurant-specific coupon source used by Restaurant Details.
+    return FireStoreUtils.getOfferByVendorId(vendorId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<CouponModel>>(
+      future: _couponFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting ||
+            snapshot.hasError ||
+            !snapshot.hasData ||
+            snapshot.data!.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
+        final now = DateTime.now();
+        CouponModel? activeOffer;
+        for (final coupon in snapshot.data!) {
+          final description = (coupon.description ?? '').trim();
+          final expiry = coupon.expiresAt?.toDate();
+          if (description.isNotEmpty &&
+              coupon.isEnabled == true &&
+              coupon.isPublic == true &&
+              expiry != null &&
+              expiry.isAfter(now)) {
+            activeOffer = coupon;
+            break;
+          }
+        }
+
+        if (activeOffer == null) return const SizedBox.shrink();
+
+        // Show exactly the description entered in Admin Panel (e.g. FLAT 40% OFF).
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: AppThemeData.lightGreen,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppThemeData.success400.withOpacity(0.35)),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.local_offer_rounded,
+                color: AppThemeData.darkGreen,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  activeOffer.description!.trim(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppThemeData.darkGreen,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

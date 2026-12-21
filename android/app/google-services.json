@@ -1,0 +1,87 @@
+{
+  "project_info": {
+    "project_number": "1016227447200",
+    "firebase_url": "https://biljos-new-27b90-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "biljos-new-27b90",
+    "storage_bucket": "biljos-new-27b90.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1016227447200:android:e7889c0876d49d7c19a4c5",
+        "android_client_info": {
+          "package_name": "com.biljos.official.food"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9rniv3Ky7Z8T-A00mWdpCAxGZ2mJgc50"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1016227447200:android:dc9e58da48e0600019a4c5",
+        "android_client_info": {
+          "package_name": "com.foodies.customer.android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9rniv3Ky7Z8T-A00mWdpCAxGZ2mJgc50"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1016227447200:android:06dba3ef80b44fd719a4c5",
+        "android_client_info": {
+          "package_name": "com.foodies.driver.android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9rniv3Ky7Z8T-A00mWdpCAxGZ2mJgc50"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1016227447200:android:3e4d798f52413b6219a4c5",
+        "android_client_info": {
+          "package_name": "com.foodies.restaurant.android"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9rniv3Ky7Z8T-A00mWdpCAxGZ2mJgc50"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
