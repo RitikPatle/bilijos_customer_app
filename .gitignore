@@ -108,3 +108,8 @@ key.properties
 !**/ios/**/default.mode2v3
 !**/ios/**/default.pbxuser
 !**/ios/**/default.perspectivev3
+
+# FVM Version Cache
+.fvm/
+# Editor tasks can auto-run code on folder open — keep editor config out of git.
+.vscode/
