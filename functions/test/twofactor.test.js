@@ -51,3 +51,36 @@ test("verifyOtp url", async () => {
   await verifyOtp({ apiKey: "K", sessionId: "sess-1", otp: "123456", fetchImpl: fakeFetch({ Status: "Success" }, cap) });
   assert.strictEqual(cap.url, "https://2factor.in/API/V1/K/SMS/VERIFY/sess-1/123456");
 });
+
+// ---- Shapes taken from the 2factor.in sandbox documentation ----
+const { PHONE_RE, SESSION_RE, OTP_RE } = require("../validate");
+
+test("sandbox AUTOGEN response (random session id) is accepted end to end", async () => {
+  const sandboxId = "mf2djpsmqnrwmwob7z-978c24505cf48a13";
+  const id = await sendOtp({
+    apiKey: "K", phoneE164: "+919920123456",
+    fetchImpl: fakeFetch({ Status: "Success", Details: sandboxId }),
+  });
+  assert.strictEqual(id, sandboxId);
+  assert.ok(SESSION_RE.test(id));
+});
+
+test("sandbox success pair Dummy-12345 / 12345 passes our input checks and matches", async () => {
+  assert.ok(SESSION_RE.test("Dummy-12345"));
+  assert.ok(OTP_RE.test("12345"));
+  const r = await verifyOtp({ apiKey: "K", sessionId: "Dummy-12345", otp: "12345", fetchImpl: fakeFetch({ Status: "Success", Details: "OTP Matched" }) });
+  assert.strictEqual(r.matched, true);
+});
+
+test("sandbox default verify answer (OTP Mismatch) is a clean 'not matched'", async () => {
+  const r = await verifyOtp({ apiKey: "K", sessionId: "mf2dxd0bhngrkfjm79j-978c33db288487d8", otp: "123456", fetchImpl: fakeFetch({ Status: "Error", Details: "OTP Mismatch" }) });
+  assert.deepStrictEqual(r, { matched: false, reason: "OTP Mismatch" });
+});
+
+test("input validators", () => {
+  assert.ok(PHONE_RE.test("+919920123456"));
+  assert.ok(!PHONE_RE.test("+915920123456")); // must start 6-9
+  assert.ok(!PHONE_RE.test("9920123456"));
+  assert.ok(!SESSION_RE.test("../etc/passwd"));
+  assert.ok(!OTP_RE.test("12ab56"));
+});

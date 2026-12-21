@@ -1,12 +1,16 @@
 "use strict";
 
-// Thin client for the 2factor.in OTP API (classic "AUTOGEN" flow).
+// Thin client for the 2factor.in OTP API (AUTOGEN flow), per their API + Sandbox docs.
 //   send   : GET https://2factor.in/API/V1/{apiKey}/SMS/{phone}/AUTOGEN[/{template}]
 //            -> {"Status":"Success","Details":"<sessionId>"}
 //   verify : GET https://2factor.in/API/V1/{apiKey}/SMS/VERIFY/{sessionId}/{otp}
-//            -> {"Status":"Success","Details":"OTP Matched"}  (or Status "Error")
+//            -> {"Status":"Success","Details":"OTP Matched"}  or {"Status":"Error","Details":"OTP Mismatch"}
+//
+// We use VERIFY (session based), not VERIFY3 (phone + otp): the session is created by our
+// sendOtp for one specific number, so a code can't be replayed for a different number, and
+// VERIFY is the variant the 2factor.in sandbox supports for testing.
+// All responses are HTTP 200; always read the "Status" field.
 // NOTE: the API key is part of the URL path, so never log or return these URLs.
-// Check the exact endpoints against your own 2factor.in dashboard docs before go-live.
 
 const BASE_URL = "https://2factor.in/API/V1";
 

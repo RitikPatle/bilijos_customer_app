@@ -10,6 +10,7 @@ const { defineSecret, defineString, defineInt, defineBoolean } = require("fireba
 
 const twoFactor = require("./twofactor");
 const { checkAndRecordSend, LimitError } = require("./limits");
+const { PHONE_RE, SESSION_RE, OTP_RE } = require("./validate");
 
 initializeApp();
 const db = getFirestore();
@@ -33,11 +34,6 @@ const OTP_GLOBAL_MAX_PER_DAY = defineInt("OTP_GLOBAL_MAX_PER_DAY", { default: 30
 const MAX_VERIFY_ATTEMPTS = 5;
 const SESSION_TTL_MS = 10 * 60 * 1000;
 
-// India only for now (2factor.in + DLT are India-only). Widen deliberately, not by accident.
-const PHONE_RE = /^\+91[6-9]\d{9}$/;
-const SESSION_RE = /^[A-Za-z0-9-]{8,64}$/;
-const OTP_RE = /^\d{4,8}$/;
-
 // ---- Helpers ---------------------------------------------------------------
 function assertAppCheck(request) {
   if (ENFORCE_APP_CHECK.value() && !request.app) {
@@ -59,24 +55,32 @@ exports.sendOtp = onCall({ secrets: [TWOFACTOR_API_KEY] }, async (request) => {
   const phone = normalizePhone(request.data && request.data.phone);
   const ip = request.rawRequest && request.rawRequest.ip;
 
-  try {
-    await checkAndRecordSend(db, {
-      phone, ip,
-      cfg: {
-        cooldownSec: OTP_COOLDOWN_SEC.value(),
-        maxPerHour: OTP_MAX_PER_HOUR.value(),
-        maxPerDay: OTP_MAX_PER_DAY.value(),
-        ipMaxPerHour: OTP_IP_MAX_PER_HOUR.value(),
-        globalMaxPerDay: OTP_GLOBAL_MAX_PER_DAY.value(),
-      },
-    });
-  } catch (e) {
-    if (e instanceof LimitError) {
-      logger.warn("sendOtp blocked by limit", { phoneLast4: last4(phone), code: e.code });
-      throw new HttpsError(e.code, e.message);
+  // TEST MODE: while TWOFACTOR_TEMPLATE is empty (no approved DLT template yet) we apply NO send
+  // limits, so the flow can be tested freely. Set the template before launch to switch the
+  // cooldown / hourly / daily / per-IP / global limits back on.
+  const template = TWOFACTOR_TEMPLATE.value();
+  if (!template) {
+    logger.warn("sendOtp: send limits are OFF because TWOFACTOR_TEMPLATE is empty (test mode)");
+  } else {
+    try {
+      await checkAndRecordSend(db, {
+        phone, ip,
+        cfg: {
+          cooldownSec: OTP_COOLDOWN_SEC.value(),
+          maxPerHour: OTP_MAX_PER_HOUR.value(),
+          maxPerDay: OTP_MAX_PER_DAY.value(),
+          ipMaxPerHour: OTP_IP_MAX_PER_HOUR.value(),
+          globalMaxPerDay: OTP_GLOBAL_MAX_PER_DAY.value(),
+        },
+      });
+    } catch (e) {
+      if (e instanceof LimitError) {
+        logger.warn("sendOtp blocked by limit", { phoneLast4: last4(phone), code: e.code });
+        throw new HttpsError(e.code, e.message);
+      }
+      logger.error("sendOtp limit check failed", { message: e.message });
+      throw new HttpsError("internal", "Could not send OTP. Please try again.");
     }
-    logger.error("sendOtp limit check failed", { message: e.message });
-    throw new HttpsError("internal", "Could not send OTP. Please try again.");
   }
 
   let sessionId;
@@ -84,7 +88,7 @@ exports.sendOtp = onCall({ secrets: [TWOFACTOR_API_KEY] }, async (request) => {
     sessionId = await twoFactor.sendOtp({
       apiKey: TWOFACTOR_API_KEY.value(),
       phoneE164: phone,
-      template: TWOFACTOR_TEMPLATE.value() || undefined,
+      template: template || undefined,
     });
   } catch (e) {
     logger.error("2factor send failed", { kind: e.kind, phoneLast4: last4(phone) });

@@ -10,7 +10,7 @@ Rule: **no other functionality changes, and old users and data stay exactly as t
 | Cloud Functions code (`functions/`) | Written. Unit tests pass (10/10). **Not deployed. Not tested against real 2factor.in or real Firebase.** |
 | App code (OTP send, resend, verify) | Written and analyzed (no errors). **Switched OFF by default**, so the app behaves exactly as before. |
 | Firebase config (`firebase.json`) | `functions` block added. |
-| 2factor.in account, DLT, API key | **Not done. Needs the client.** |
+| 2factor.in account, DLT, API key | **DLT is done.** Still needed: the real API key, a prepaid balance, and the DLT template name (see section 4). |
 
 The switch is one line in `lib/constant/constant.dart`:
 
@@ -75,6 +75,8 @@ All code is already in `functions/`. This is what it does, so you can review it.
 | `ENFORCE_APP_CHECK` | false | Turn on after step 6 |
 | `TWOFACTOR_TEMPLATE` | empty | The DLT template name from the 2factor.in panel |
 
+> **TEST MODE: send limits are OFF while `TWOFACTOR_TEMPLATE` is empty.** With no template set, `sendOtp` skips the cooldown, hourly, daily, per-IP and global limits so you can test freely (it logs a warning each time). The 2factor.in balance is then the only cap. **Set `TWOFACTOR_TEMPLATE` before launch** to turn the limits back on. Wrong-code attempts are still capped at 5 per OTP in test mode, so login codes can't be guessed. The limits in the table below only apply once a template is set.
+
 Failed sends still count toward the limits, so a 2factor.in outage can lock a user out for the hour.
 
 ### Firestore collections the functions create
@@ -95,12 +97,12 @@ Failed sends still count toward the limits, so a 2factor.in outage can lock a us
 ## 4. Before you deploy (client side)
 
 1. **2factor.in account** with a prepaid balance. Start small.
-2. **DLT registration** (entity, header, OTP template). See `docs/scopes/`. Without it, Indian operators block the SMS.
-3. **Confirm the API format with 2factor.in.** The code uses the classic OTP endpoints:
-   - send: `https://2factor.in/API/V1/{key}/SMS/{phone}/AUTOGEN[/{template}]`
-   - verify: `https://2factor.in/API/V1/{key}/SMS/VERIFY/{sessionId}/{otp}`
+2. **DLT registration: done.** Collect from the client and keep handy: the Entity ID, the sender header, and the **approved OTP template name exactly as it appears in the 2factor.in panel**. The template name goes in the `TWOFACTOR_TEMPLATE` setting (section 2). The SMS text must match the approved template, or operators block it.
+3. **API endpoints: confirmed against the 2factor.in docs** (API and Sandbox pages). The functions use:
+   - send: `GET https://2factor.in/API/V1/{key}/SMS/{phone}/AUTOGEN/{template}`
+   - verify: `GET https://2factor.in/API/V1/{key}/SMS/VERIFY/{sessionId}/{otp}`
 
-   The 2factor.in docs we have so far describe the transactional SMS API, not these OTP endpoints, so **check these two against the 2factor.in OTP docs or ask their support**. If they differ, only `functions/twofactor.js` needs changing, and its tests show what to update.
+   We use `VERIFY` (session based), not `VERIFY3` (phone + otp). The session is created for one specific number, so a code cannot be replayed for another number, and `VERIFY` is the one the sandbox supports. Two small things to confirm with support: the docs show the phone in the send URL as `+919920123456` (with `+`), while `VERIFY3` shows `91XXXXXXXXXX`. We send `919920123456` (country code, no `+`). Also confirm how long an OTP stays valid (our server rejects sessions older than 10 minutes).
 4. **Which Firebase project?** `firebase.json` lists the iOS app under project `foodies-3c1d9` and Android under `biljos-new-27b90`. The app calls the functions in whichever project its own config file points to. Confirm both apps use `biljos-new-27b90`, or deploy the functions to each project.
 
 ## 5. Deploy the functions (developer)
@@ -160,6 +162,43 @@ Use a **debug build** with the switch on (`useTwoFactorOtp = true`) and a small 
 
 The one thing to check closely is **duplicate accounts**. Pick 3-5 real existing phone users and confirm each lands on the same UID as before (Firebase console, then Authentication).
 
+## 7b. Free testing with the 2factor.in sandbox (do this before spending real SMS balance)
+
+The sandbox returns dummy answers and sends **no SMS and costs nothing**.
+
+**Enable it:** email `support@2factor.in` with your API key and the test phone number(s) (for example your own), and ask them to enable sandbox mode for those numbers. Wait for their confirmation. Sandbox is per account and per number.
+
+**What the sandbox does**
+- Send (`AUTOGEN`) always returns `Success` with a random session id. No SMS is sent.
+- Verify (`VERIFY`) always answers `OTP Mismatch`, **except** the special pair: session `Dummy-12345` with OTP `12345`, which answers `OTP Matched`.
+- No rate limits on their side. Our own limits still apply.
+
+**Important limits of testing through the app**
+The app's OTP box needs **6 digits**, but the sandbox success code is **5 digits** (`12345`). So in the app you can test the *failure* path (wrong code shows "Invalid Code") but not the success path. Test the success path by calling the function directly, as below.
+
+**Test the success path directly (after deploying the functions)**
+1. In the Firebase console, Firestore, create a document `otp_sessions/Dummy-12345` with fields:
+   `phone` (string) = `+91XXXXXXXXXX` (your sandbox test number), `attempts` (number) = 0, `used` (boolean) = false, `createdMs` (number) = the current time in milliseconds (for example from `Date.now()` in a browser console). It expires after 10 minutes, so create it just before testing.
+2. Call the function (callable protocol):
+   ```
+   curl -X POST "https://asia-south1-biljos-new-27b90.cloudfunctions.net/verifyOtp" \
+     -H "Content-Type: application/json" \
+     -d '{"data":{"sessionId":"Dummy-12345","otp":"12345"}}'
+   ```
+   Expect `{"result":{"token":"...","isNewUser":false}}`. `isNewUser` is `true` if that number has no Firebase account yet, and the call then **creates a real Firebase user**, so use a number you are happy to have an account for.
+3. Run it a second time: it must be refused ("OTP already used"), because a session works only once.
+4. Delete the test session document afterwards. If you made a new test user, delete it in Authentication too.
+
+This needs `ENFORCE_APP_CHECK` = false (the curl call has no App Check token). Turn enforcement on only after this test.
+
+**Also test with the sandbox**
+- [ ] `sendOtp` returns a session id and creates `otp_sessions/{id}`.
+- [ ] A wrong code returns "Invalid Code" and increases `attempts`.
+- [ ] After 5 wrong codes the session is refused.
+- [ ] Requesting OTPs faster than the limits returns the "please wait" and "too many" messages.
+
+Once those pass, send a **few real SMS** with a small balance to your own Jio, Airtel and Vi numbers.
+
 ## 8. Release plan
 
 1. Deploy the functions (step 5). Leave the app switch OFF in production.
@@ -180,8 +219,7 @@ The one thing to check closely is **duplicate accounts**. Pick 3-5 real existing
 
 ## 10. Open items and risks
 
-- 2factor.in endpoint format is unconfirmed (step 4.3).
-- DLT is required and takes days (step 4.2).
+- Production phone format in the send URL (with or without `+`) is worth one question to support (step 4.3).
 - The functions have never run against real services. Expect some fixing in step 7.
 - `isNewUser` now comes from the server on this path. The old path still uses Firebase's value.
 - India only. Other countries stay on Firebase SMS, which means the Firebase SMS cost does not disappear completely unless the region policy blocks them.
