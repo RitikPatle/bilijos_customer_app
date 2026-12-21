@@ -25,6 +25,8 @@ const TWOFACTOR_API_KEY = defineSecret("TWOFACTOR_API_KEY");
 const TWOFACTOR_TEMPLATE = defineString("TWOFACTOR_TEMPLATE", { default: "" });
 // Turn on once App Check is confirmed working for the app (see docs/next_steps.md).
 const ENFORCE_APP_CHECK = defineBoolean("ENFORCE_APP_CHECK", { default: false });
+// TEMPORARY: send limits are OFF by default. Set OTP_LIMITS_ENABLED=true before public launch.
+const OTP_LIMITS_ENABLED = defineBoolean("OTP_LIMITS_ENABLED", { default: false });
 const OTP_COOLDOWN_SEC = defineInt("OTP_COOLDOWN_SEC", { default: 30 });
 const OTP_MAX_PER_HOUR = defineInt("OTP_MAX_PER_HOUR", { default: 3 });
 const OTP_MAX_PER_DAY = defineInt("OTP_MAX_PER_DAY", { default: 8 });
@@ -55,12 +57,10 @@ exports.sendOtp = onCall({ secrets: [TWOFACTOR_API_KEY] }, async (request) => {
   const phone = normalizePhone(request.data && request.data.phone);
   const ip = request.rawRequest && request.rawRequest.ip;
 
-  // TEST MODE: while TWOFACTOR_TEMPLATE is empty (no approved DLT template yet) we apply NO send
-  // limits, so the flow can be tested freely. Set the template before launch to switch the
-  // cooldown / hourly / daily / per-IP / global limits back on.
+  // Send limits (cooldown / hourly / daily / per-IP / global) only run when OTP_LIMITS_ENABLED=true.
   const template = TWOFACTOR_TEMPLATE.value();
-  if (!template) {
-    logger.warn("sendOtp: send limits are OFF because TWOFACTOR_TEMPLATE is empty (test mode)");
+  if (!OTP_LIMITS_ENABLED.value()) {
+    logger.warn("sendOtp: send limits are OFF (OTP_LIMITS_ENABLED=false)");
   } else {
     try {
       await checkAndRecordSend(db, {
@@ -183,4 +183,35 @@ exports.verifyOtp = onCall({ secrets: [TWOFACTOR_API_KEY] }, async (request) => 
   const token = await getAuth().createCustomToken(user.uid);
   logger.info("OTP verified", { phoneLast4: last4(phone), isNewUser });
   return { token, isNewUser };
+});
+
+// ---- Order / rider alert triggers (merged from the old functions2 folder) ----
+const orderAlerts = require("./orderAlerts");
+exports.biljosOrderAlert = orderAlerts.biljosOrderAlert;
+exports.biljosRiderRequestAlert = orderAlerts.biljosRiderRequestAlert;
+
+// ---- Delivery dispatch + delete-user (merged from the old functions3 folder) ----
+const delivery = require("./delivery");
+exports.deliveryDispatch = delivery.dispatch;
+
+// The app calls this at https://us-central1-<project>.cloudfunctions.net/deleteUser, so the region
+// must stay us-central1. Behaviour is unchanged from the original.
+exports.deleteUser = onCall({ region: "us-central1" }, async (request) => {
+  const data = request.data || {};
+  if (!data.uid) {
+    return { result: "Error deleting user", success: false, message: "uid is required" };
+  }
+  try {
+    await getAuth().deleteUser(data.uid);
+    console.log("Successfully deleted user", data.uid);
+    return { result: "Successfully deleted user", success: true };
+  } catch (error) {
+    console.log("Error deleting user:", data.uid, error);
+    return {
+      result: "Error deleting user",
+      success: false,
+      code: error.code || "",
+      message: error.message || String(error),
+    };
+  }
 });

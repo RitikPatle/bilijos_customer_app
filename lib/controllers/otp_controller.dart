@@ -23,6 +23,8 @@ class OtpController extends GetxController {
   bool? serverIsNewUser;
 
   // ---- "Send Again" protection (stops accidental/abusive repeat SMS) ----
+  /// TEMPORARY: false = no cooldown and no resend cap. Set true before public launch.
+  static const bool resendLimitsEnabled = false;
   static const int resendCooldownSeconds = 30;
   static const int maxResends = 3;
 
@@ -47,6 +49,7 @@ class OtpController extends GetxController {
   }
 
   void _startCooldown() {
+    if (!resendLimitsEnabled) return;
     _cooldownTimer?.cancel();
     resendCooldown.value = resendCooldownSeconds;
     _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -89,7 +92,7 @@ class OtpController extends GetxController {
   /// "Send Again". Ignored while a send is running, during the cooldown, or after [maxResends].
   Future<bool> sendOTP() async {
     if (_isSending || resendCooldown.value > 0) return false;
-    if (_resendCount >= maxResends) {
+    if (resendLimitsEnabled && _resendCount >= maxResends) {
       ShowToastDialog.showToast("Maximum resend limit reached. Please go back and try again later.");
       return false;
     }

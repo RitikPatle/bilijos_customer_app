@@ -119,3 +119,6 @@ node_modules/
 firebase-debug.log
 firebase-debug.*.log
 .runtimeconfig.json
+
+# Firebase service-account keys (never commit)
+**/serviceAccountKey.json
