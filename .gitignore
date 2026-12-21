@@ -113,3 +113,9 @@ key.properties
 .fvm/
 # Editor tasks can auto-run code on folder open — keep editor config out of git.
 .vscode/
+
+# Cloud Functions (functions/)
+node_modules/
+firebase-debug.log
+firebase-debug.*.log
+.runtimeconfig.json

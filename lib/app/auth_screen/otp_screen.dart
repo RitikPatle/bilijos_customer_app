@@ -6,6 +6,7 @@ import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/otp_controller.dart';
 import 'package:customer/models/user_model.dart';
+import 'package:customer/services/two_factor_otp_service.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
@@ -123,10 +124,9 @@ class OtpScreen extends StatelessWidget {
                               if (controller.otpController.value.text.length == 6) {
                                 ShowToastDialog.showLoader("Verify otp");
 
-                                PhoneAuthCredential credential = PhoneAuthProvider.credential(verificationId: controller.verificationId.value, smsCode: controller.otpController.value.text);
                                 String? fcmToken = await NotificationService.getToken();
-                                await FirebaseAuth.instance.signInWithCredential(credential).then((value) async {
-                                  if (value.additionalUserInfo!.isNewUser) {
+                                await controller.verifyAndSignIn().then((value) async {
+                                  if (controller.serverIsNewUser ?? value.additionalUserInfo!.isNewUser) {
                                     UserModel userModel = UserModel();
                                     userModel.id = value.user!.uid;
                                     userModel.countryCode = controller.countryCode.value;
@@ -187,7 +187,7 @@ class OtpScreen extends StatelessWidget {
                                   }
                                 }).catchError((error) {
                                   ShowToastDialog.closeLoader();
-                                  ShowToastDialog.showToast("Invalid Code");
+                                  ShowToastDialog.showToast(error is TwoFactorOtpException ? error.message : "Invalid Code");
                                 });
                               } else {
                                 ShowToastDialog.showToast("Enter Valid otp");
@@ -200,7 +200,7 @@ class OtpScreen extends StatelessWidget {
                           ValueListenableBuilder(
                               valueListenable: TranslationNotifier.refresh,
                               builder: (_, __, ___) {
-                                return Text.rich(
+                                return Obx(() => Text.rich(
                                   textAlign: TextAlign.start,
                                   TextSpan(
                                     text: "${'Did’t receive any code? '} ".tr,
@@ -211,7 +211,16 @@ class OtpScreen extends StatelessWidget {
                                       color: themeChange.getThem() ? AppThemeData.grey100 : AppThemeData.grey800,
                                     ),
                                     children: <TextSpan>[
-                                      TextSpan(
+                                      controller.resendCooldown.value > 0
+                                          ? TextSpan(
+                                              text: "${'Send Again'.tr} (${controller.resendCooldown.value}s)",
+                                              style: TextStyle(
+                                                  color: themeChange.getThem() ? AppThemeData.grey600 : AppThemeData.grey400,
+                                                  fontWeight: FontWeight.w500,
+                                                  fontSize: 14,
+                                                  fontFamily: AppThemeData.medium),
+                                            )
+                                          : TextSpan(
                                         recognizer: TapGestureRecognizer()
                                           ..onTap = () {
                                             controller.otpController.value.clear();
@@ -228,7 +237,7 @@ class OtpScreen extends StatelessWidget {
                                       ),
                                     ],
                                   ),
-                                );
+                                ));
                               })
                         ],
                       ),
