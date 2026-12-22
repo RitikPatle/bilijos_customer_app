@@ -23,7 +23,7 @@ class OtpController extends GetxController {
   bool? serverIsNewUser;
 
   // ---- "Send Again" protection (stops accidental/abusive repeat SMS) ----
-  /// TEMPORARY: false = no cooldown and no resend cap. Set true before public launch.
+  /// TEMPORARY: false = no cap on the number of resends (the 30s countdown is always active).
   static const bool resendLimitsEnabled = false;
   static const int resendCooldownSeconds = 30;
   static const int maxResends = 3;
@@ -48,16 +48,20 @@ class OtpController extends GetxController {
     super.onClose();
   }
 
+  /// Starts the 30 → 0 countdown. Called only after an OTP was actually sent. The remaining time is
+  /// derived from an end time, so it stays correct if the app was in the background.
   void _startCooldown() {
-    if (!resendLimitsEnabled) return;
+    if (isClosed) return; // a late callback must not start a timer after the screen is gone
     _cooldownTimer?.cancel();
+    final endsAt = DateTime.now().add(const Duration(seconds: resendCooldownSeconds));
     resendCooldown.value = resendCooldownSeconds;
     _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (resendCooldown.value <= 1) {
+      final left = (endsAt.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      if (left <= 0) {
         resendCooldown.value = 0;
         t.cancel();
       } else {
-        resendCooldown.value -= 1;
+        resendCooldown.value = left;
       }
     });
   }
@@ -98,7 +102,6 @@ class OtpController extends GetxController {
     }
     _isSending = true;
     _resendCount++;
-    _startCooldown(); // starts on every attempt, so failed sends can't be hammered either
     try {
       return await _sendOTPNow();
     } finally {
@@ -111,6 +114,7 @@ class OtpController extends GetxController {
       try {
         verificationId.value = await TwoFactorOtpService.sendOtp(countryCode.value + phoneNumber.value);
         ShowToastDialog.showToast("OTP sent");
+        _startCooldown();
         return true;
       } on TwoFactorOtpException catch (e) {
         ShowToastDialog.showToast(e.message);
@@ -119,23 +123,32 @@ class OtpController extends GetxController {
       }
       return false;
     }
+    // verifyPhoneNumber returns before its callbacks run, so wait for the outcome. That keeps the
+    // in-flight guard closed until the OTP is sent or fails, and the countdown starts only on success.
+    final done = Completer<bool>();
     await FirebaseAuth.instance.verifyPhoneNumber(
       phoneNumber: countryCode.value + phoneNumber.value,
-      verificationCompleted: (PhoneAuthCredential credential) {},
+      verificationCompleted: (PhoneAuthCredential credential) {
+        if (!done.isCompleted) done.complete(true);
+      },
       verificationFailed: (FirebaseAuthException e) {
         ShowToastDialog.showToast(e.code == 'invalid-phone-number' ? "invalid_phone_number" : (e.message ?? "Could not send OTP. Please try again."));
+        if (!done.isCompleted) done.complete(false);
       },
       codeSent: (String verificationId0, int? resendToken0) async {
         verificationId.value = verificationId0;
         resendToken.value = resendToken0 ?? resendToken.value;
         ShowToastDialog.showToast("OTP sent");
+        _startCooldown();
+        if (!done.isCompleted) done.complete(true);
       },
       timeout: const Duration(seconds: 25),
       forceResendingToken: resendToken.value,
       codeAutoRetrievalTimeout: (String verificationId0) {
         verificationId0 = verificationId.value;
+        if (!done.isCompleted) done.complete(false);
       },
     );
-    return true;
+    return done.future.timeout(const Duration(seconds: 40), onTimeout: () => false);
   }
 }

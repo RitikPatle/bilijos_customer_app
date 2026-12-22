@@ -18,6 +18,7 @@ import 'package:customer/utils/preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:get/get.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show DocumentSnapshot;
 import 'package:package_info_plus/package_info_plus.dart';
 
 class SplashController extends GetxController {
@@ -31,12 +32,33 @@ class SplashController extends GetxController {
   static const String _defaultPlayStoreUrl =
       'https://play.google.com/store/apps/details?id=com.biljos.official.food';
 
+  // Minimum time the splash animation stays visible (the animation itself takes 1.2s).
+  static const Duration _minSplashDuration = Duration(seconds: 2);
+
+  // The two startup reads are started as soon as the splash appears, so they run while the splash
+  // is showing instead of after it. They are consumed once; a re-check (retry) fetches fresh data.
+  Future<DocumentSnapshot<Map<String, dynamic>>>? _prefetchedConfig;
+  Future<bool>? _prefetchedMaintenance;
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> _fetchConfig() {
+    return FireStoreUtils.fireStore
+        .collection(_configCollection)
+        .doc(_configDocument)
+        .get()
+        .timeout(const Duration(seconds: 15));
+  }
+
   @override
   void onInit() {
     super.onInit();
 
+    final config = _fetchConfig();
+    config.ignore(); // a failure is handled where the result is awaited, not as an unhandled error
+    _prefetchedConfig = config;
+    _prefetchedMaintenance = FireStoreUtils.isMaintenanceMode();
+
     _splashTimer = Timer(
-      const Duration(seconds: 3),
+      _minSplashDuration,
       redirectScreen,
     );
   }
@@ -55,11 +77,9 @@ class SplashController extends GetxController {
       final int currentBuild =
           int.tryParse(packageInfo.buildNumber) ?? 0;
 
-      final configSnapshot = await FireStoreUtils.fireStore
-          .collection(_configCollection)
-          .doc(_configDocument)
-          .get()
-          .timeout(const Duration(seconds: 15));
+      final prefetched = _prefetchedConfig;
+      _prefetchedConfig = null;
+      final configSnapshot = await (prefetched ?? _fetchConfig());
 
       // If configuration document does not exist,
       // allow normal app startup.
@@ -145,11 +165,14 @@ class SplashController extends GetxController {
       final bool updateBlocked = await checkForceUpdate();
 
       if (updateBlocked) {
+        _prefetchedMaintenance = null; // a later re-check must read fresh data
         return;
       }
 
       // Step 2: Existing maintenance mode check.
-      if (await FireStoreUtils.isMaintenanceMode() == true) {
+      final prefetchedMaintenance = _prefetchedMaintenance;
+      _prefetchedMaintenance = null;
+      if (await (prefetchedMaintenance ?? FireStoreUtils.isMaintenanceMode()) == true) {
         Get.offAll(() => MaintenanceModeScreen());
         return;
       }
